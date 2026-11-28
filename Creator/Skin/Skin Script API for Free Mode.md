@@ -1,8 +1,11 @@
 # Skin Script API for Free Mode
+
+[简体中文](皮肤脚本文档-自由模式.md)
+[Basic skin script API](Skin%20Script%20API%20Basic.md)
 > Assuming the reader already understands the skin script basics, free mode fully inherits the functionality of the basic mode
 
 ## Usage Cases
-Since MalodyV 6.0.0, the skin system supports free mode:
+Since Malody V 6.0.0, the skin system supports Free Mode:
 1. The script controls the appearance of each note.
 2. The script controls the movement of each note.
 3. The script controls each input event, judgments, and scoring.
@@ -11,25 +14,35 @@ Since MalodyV 6.0.0, the skin system supports free mode:
 ### NoteInfo
 Note data, also called info, with the following structure:
 ```lua
-{
+local noteInfo = {
     nid = 0,  -- note id，unique
     group = 0,  -- note group
     type = 0,  -- See enums - Note type
+    beatNumer = 0,
+    beatDenom = 0,
+    endBeatNumer = 0,
+    endBeatDenom = 0,
     time = 160,  -- time for judgement
     endtime = 200,  -- end time for hold notes
     width = 40,
     arrow = 0,  -- See enums - Note arrow
-    x = 1, -- Note position x，start from 1
+    x = 1, -- Lane modes start at 1; Catch normally uses osu grid x + 1 (1-513)
     y = 1, -- Note position y，only valid for osu charts
     repeats = 0, -- only valid for osu charts, slider repeats
-    segments = list -- slide segments，
+    extra = 0,
+    extras = "",
+    segments = {}, -- slide segments
     sample = "aaa.ogg" -- Note sample filename, added in 6.3.32
 }
+```
+
+In Catch mode, `x` normally uses the osu grid coordinate plus 1. With Flip X enabled, it uses the flipped grid coordinate directly (0-512).
 
 -- slide segments data
 -- for slide: x and time are offset related to it's start point
 -- for catch: x and y are the logic position of note
-{
+```lua
+local segment = {
     x = 1,   -- 
     y = 1,
     time = 233  --time offset related to main time
@@ -37,12 +50,15 @@ Note data, also called info, with the following structure:
 ```
 
 ### List
-List objects are different from Lua arrays, demos as follows:
+`Game:ReadBytes()` returns a .NET `List<byte>`, not a Lua array. Its length is read with `Count` and its first element uses index `0`:
 ```lua
--- Get length
-list.Length
--- Get the first element
-list[0]
+function ReadBytesExample()
+    local bytes = Game:ReadBytes("sample.bin")
+    if bytes == nil then
+        return 0
+    end
+    return bytes.Count, bytes[0]
+end
 ```
 
 ## Script template
@@ -50,6 +66,14 @@ list[0]
 -- Called when initializing skins, returns true/false to indicate whether or not the current chart is supported for playing with skins
 -- Optional, if filtering is not needed, do not declare the function
 function CanPlay()
+end
+
+-- Called when a note is hit. Read the event through Game:HitEvent().
+function OnHit()
+end
+
+-- Called for converted input events. Read the event through Game:InputEvent().
+function OnInput()
 end
 
 -- After all the notes have been parsed, this function can be used to check all the notes and add virtual notes
@@ -75,6 +99,10 @@ end
 function OnKey()
 end
 
+-- Called after a retry or seek resets the play timeline
+function OnRetry()
+end
+
 -- If the script declares this function, the result will not be automatically showed when the play ends
 -- optional，Available from 6.5.32
 function OnFinish()
@@ -87,8 +115,8 @@ end
 ```
 
 ## API
-Note that all of the following APIs are free-mode specific. They need to be turned on with the Free Mode switch in Composer before they can be used. Playing with Free Mode skins do not currently participate in global rankings.
-All APIs cannot be used in Composer and with no errors.
+Free Mode APIs require the Free Mode switch in Composer. Free Mode chart plays do not currently participate in global rankings.
+Composer preview supports some of these APIs with preview values. `Chart:NoteCount()` returns 0 and `Chart:NoteAt()` returns an empty record. `Chart:BpmCount()` returns 1 and `Chart:BpmAt()` returns time 0 and BPM 160. `Play` setters do nothing, `Play:FindNoteByTime()` and `Play:FindNoteByTimeV2()` return nil, and the `Network` global is not available.
 **All APIs start from 6.0.0 as default.**
 
 ### Chart API
@@ -96,10 +124,12 @@ All APIs cannot be used in Composer and with no errors.
 
 |Function|Definition|Remarks|
 |- |- |-|
-|ChartInfo(string): string| Get meta information of chart<br>---<br>version: string<br>creator: string<br>title: string<br>artist: string<br>bpm: string(number)<br>level: string(number)<br>key: string(number)，number of tracks<br>note: string(number), note count<br>od：string(number), OD value from Osu chart<br>ar: string(number)，AR value from Osu chart<br>hp: string(number)，HP value from Osu chart<br>cs: string(number)，CS value from Osu chart<br>sm:  string(number)，SliderMultipler value from Osu chart<br>tick:  string(number)，TickRate value from Osu chart | Parameters are case insensitive<br>Return a fixed value in Composer |
-|NoteAt(int): info|Get Note information with specified index|The index range is 0 to NoteCount-1, and all fields in the Composer are 0|
-|BpmCount(): int|Get the number of bpm|Return 0 in Composer|
-|BpmAt(int): bpm|Get the bpm data of the specified index|The index range is 0 to BpmCount-1, Return 160 in Composer|
+|ChartInfo(string): string|Get chart metadata. Keys include version, creator, title, artist, bpm, level, key, note, od, ar, hp, cs, sm and tick. All values are strings. The osu! fields apply to osu! charts.|Keys are case-insensitive. Composer uses loaded chart data or preview values.|
+|NoteCount(): int|Get the number of processed notes||
+|NoteAt(int): info|Get note information at the specified index|Index is zero-based and follows note start order, from 0 to NoteCount-1. In Composer, NoteCount is 0 and NoteAt returns an empty record.|
+|BpmCount(): int|Get the number of BPM records|Composer returns 1.|
+|BpmAt(int): bpm|Get the BPM record at the specified index|Index is zero-based, from 0 to BpmCount-1. Composer returns time 0 and BPM 160.|
+|ReadChartCustom(string): string|Read a custom value saved in the chart|Returns an empty string in Composer when no chart is loaded.|
 
 ### Note API
 > Example: Note:GetGroup("demo")
@@ -107,7 +137,7 @@ All APIs cannot be used in Composer and with no errors.
 |Function|Definition|Remarks|
 |- |- |-|
 |AddVirtual(info)|Add a virtual note. |Can only be called in OnProcessNote.See the Virtual Note section below|
-|GetNoteModule(name, group): module|Get the note container of the current Note, the Note container is a non-standard module and does not support animation. The parameter is:<br>---<br>name：string, module name，**required**<br>group：string, group name，**optional**|Can only be called in OnDrawNote.See the Note Container section below. The origin of the container is at the center of the screen.|
+|GetNoteModule(name, group): module|Get the note container for the current note. This is a non-standard module and does not support animation.<br>---<br>name: string, required note structure name<br>group: string, optional parent group name|Call from OnDrawNote. The container origin is at the center of the screen. See Note Container below.|
 |GetGroup(name): module|Get the Note group container with the specified name. The container is a standard module that supports animation.|The group container is created automatically if it does not exist. The origin of the container is at the center of the screen.|
 
 ### Container API
@@ -118,11 +148,12 @@ All APIs cannot be used in Composer and with no errors.
 |AddSprite(name, file, parent): module|Add image to the current note container, with parameters as follows:<br>---<br>name：string, unique name，**Required**<br>file：string, image file name，**Required**<br>parent：string, group container name，**Optional**|See the Note Container section below|
 |AddGrid(name, file, parent): module|Add mesh grid to the current note container, with the same parameters as AddSprite.|See Grid Usage section below.|
 |GetChild(name): module|Get child by name||
+|Order: int|Set the drawing order of the note container||
 
 ### Grid API
 |Function|Definition|Remarks|
 |- |- |-|
-|SetVertex(index, x, y)|Add Vertices to Grid|See Grid Usage section below.|
+|SetVertex(index, x, y)|Set a grid vertex. Index is zero-based from 0 to 3.|See Grid Usage section below.|
 
 ### Play API
 > Example: Play:SetScore(114)
@@ -130,17 +161,21 @@ All APIs cannot be used in Composer and with no errors.
 |Function|Definition|Remarks|
 |- |- |-|
 |IsAuto(): bool|Return true if Auto is Enabled||
+|IsLuck(): bool|Return true if Luck is enabled||
+|IsFlip(): bool|Return true if Flip is enabled||
+|IsInvert(): bool|Return true if Invert is enabled||
 |GetJudge(): int|The judgement level in use, See Enums - Judge Level||
 |SetScore(int)|Set current total score||
 |SetCombo(int)|Set current combo||
 |SetFullCombo(bool)|Set whether full combo||
 |SetAcc(float)|Set current accuracy, range [0,100]||
 |SetHP(float)|Set current hp, range [0,100]||
-|SetCountByType(judge, count)|Set count of judge type, parameters：<br>judge: int, see Enums - Judge Result<br>count: int||
-|SetFinish()|Set the end of the game and jump to the result||
+|SetCountByType(judge, count)|Set the count for a built-in judge result.<br>judge: int, see Enums - Judge Result (Best=1, Cool=2, Good=3, Miss=4)<br>count: int|The result screen uses these four counts.|
+|SetFinish()|Set the finish flag|See [Known issues](#known-issues).|
 |SetNoteFinish(nid)|Set the note(by nid) has been judged||
-|FindNoteByTime(lower, upper): info[]|Query the note in current time plus range [lower, upper] and return the note info array|Find only the visible notes and exclude notes marked as finished|
-|SetMissTime(int)|Set the time for auto miss||
+|FindNoteByTime(lower, upper): info[]|Find unhit active notes whose time range overlaps the interval around the current judge time. Bounds are milliseconds relative to `Game:Time()`.|Returns nil if no notes match.|
+|FindNoteByTimeV2(lower, upper): info[]|Find notes using the same interval as FindNoteByTime.|Returns nil if no notes match. The returned array may have a trailing nil sentinel.|
+|SetMissTime(int)|Set the late window in milliseconds before an unhit note is automatically missed|0 disables automatic misses.|
 
 
 ### Network API
@@ -186,40 +221,44 @@ Although the virtual note has the same properties as the normal note, the specif
 ### Note Container
 Note container is not standard module, it contains images and meshes which represent a single note. 
 Consider that there are usually hundreds of notes in chart, and each note needs a container to display, but it is a waste of memory to make container for each Note, especially when most of the notes have the same appearance. In order to improve performance, the engine actually reuses note containers with the same structure internally. For example, there are 2 types of notes as follows:
-![](../../Resource/skin_notes.png)
+![Two note structures made from two and three child images](../../Resource/skin_notes.png)
 
 The left note consists of 2 images, named structure A. The right note consists of 3 images, named structure B. How can the engine reuse containers properly while the structure of each note is known to the creator of the skin only? Therefore, the engine needs to know the type of each unique structure, in the following code:
 ```lua
 function OnDrawNote(info)
+    local root
     -- 根据Note类型设置容器
     if (info.type == 1) then
         root = Note:GetNoteModule("type-A")
     else
         root = Note:GetNoteModule("type-B")
     end
-    Note:AddSprite("bg", "purple.png")
-    ...
+    root:AddSprite("bg", "purple.png")
+    -- Add child modules for this structure
 end
 ```
-In this code, script get 2 different note modules with the name of type-A and type-B depends on note type. When GetNoteModule is called, the engine tries to find an idle container with the same name,  otherwise a new one will be created. In the meantime, once a note was hit or became invisible, the container was marked as idle. This will greatly improve the performance of the playing.
+
+In this code, the script selects one of two note structures by note type. `GetNoteModule` returns a reusable container for that structure, or creates one if needed. When a note is hit or becomes invisible, its container returns to the reuse pool.
 
 ### Grid 
 When drawing non-rectangular elements, you can use Grid. Grid can customize the relative positions of four vertices. As shown in the figure below:
-![](../../Resource/skin_grid.png)
+![A note grid with four movable vertices](../../Resource/skin_grid.png)
 
 The grid is made by the following code：
 ```lua
-root = Note:GetNoteModule("normal")
-body = root:AddGrid("body", "note.png")
-body:SetVertex(0, -100, -100)
-body:SetVertex(1, 100, -100)
-body:SetVertex(2, -120, 100)
-body:SetVertex(3, 150, 100)
+function OnDrawNote(info)
+    local root = Note:GetNoteModule("normal")
+    local body = root:AddGrid("body", "note.png")
+    body:SetVertex(0, -100, -100)
+    body:SetVertex(1, 100, -100)
+    body:SetVertex(2, -120, 100)
+    body:SetVertex(3, 150, 100)
+end
 ```
-Vertices can be modified at any time and take effect immediately. However, please note that the coordinates of the four vertices must be set at least once. And if the vertex coordinates are wong, nothing will be displayed.
+Set all four vertex coordinates at least once. Invalid vertex positions can prevent the grid from displaying.
 
 ### Scoring
-In Free Mode, the script can calculate score by itself and use all kinds of modules for score display, without following Malody's built-in 4 judge type (Best/Cool/Good/Miss). If you want to show score detail in result with the built-in judge type, you have to call the related Play APIs to set the score. Otherwise, the result will show 0 in all fields.
+In Free Mode, the script can calculate score by itself and display it with modules. To show built-in result details, use `Play:SetCountByType()` with Best=1, Cool=2, Good=3 and Miss=4, and set the related score values. Unset result fields show 0.
 
 ## Demo
 ```lua
@@ -234,17 +273,17 @@ function CanPlay()
 end
 
 function OnDrawNote(info)
-    if(info.type == 1) then
+    if (info.type == 1) then
         -- 普通note是一个单图
-        root = Note:GetNoteModule("normal")
-        Note:AddSprite("bg", "note-1.png")
+        local root = Note:GetNoteModule("normal")
+        root:AddSprite("bg", "note-1.png")
     else
         -- Hold有头，尾，身体组成，头部有个小星星装饰
-        root = Note:GetNoteModule("hold")
-        body = Note:AddSprite("bg", "note-2.png")
-        head = Note:AddSprite("head", "note-2-head.png")
-        rear = Note:AddSprite("rear", "note-2-rear.png")
-        star = Note:AddSprite("star", "note-2-star.png", "head")
+        local root = Note:GetNoteModule("hold")
+        local body = root:AddSprite("bg", "note-2.png")
+        local head = root:AddSprite("head", "note-2-head.png")
+        local rear = root:AddSprite("rear", "note-2-rear.png")
+        local star = root:AddSprite("star", "note-2-star.png", "head")
     end
 end
 
@@ -257,3 +296,7 @@ function OnNoteMove(info, mod, p)
     end
 end
 ```
+
+## Known issues
+
+In the 6.7.32 runtime, `Play:SetFinish()` sets its internal finish flag, but the play-end flow does not read that flag. Calling it does not end play or open the result screen.

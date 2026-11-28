@@ -1,18 +1,18 @@
 # Editor插件设计
-> 📍 最后修订：2023-11-24
+> 📍 最后修订：2026-11-27
 
 
 ## 插件分类
 
-1. 触发类插件：通过快捷键或菜单选择触发⼀次
-2. 审核类插件：运⾏AIReview时触发⼀次
-3. 交互增强类插件：通过⼊⼝按钮开启或关闭，开启状态下，Editor的点击，拖拽⾏为全部转发给插件
+1. 触发类插件（`PluginType = 0`）：通过快捷键或菜单选择触发⼀次
+2. 审核类插件（`PluginType = 1`）：运⾏AI Review时触发⼀次
+3. 交互增强类插件（`PluginType = 2`）：通过Editor插件⾯板开启或关闭，开启状态下，Editor的点击、拖拽和按键事件会转发给插件
 
 ## 插件⼊⼝
 
-1. 触发类，收纳在更多功能的菜单列表⾥
-2. 审核类没有⼊⼝，在执⾏AIReview时⾃动调⽤
-3. 在Editor交互⾯板上有⼀个多态切换按钮，⽤⼾点击后弹出所有来⾃插件的可选交互能⼒。可⾃定义指定⼀个展⽰Icon（5.0.2起⽀持）
+插件脚本从Editor插件⾯板导⼊，可导⼊`.lua`⽂件或`.zip`包。`PluginMode`指定插件适⽤的游玩模式。Editor只加载与当前谱⾯模式相同的插件。模式值参⻅[Mode](#mode)。
+
+触发类插件收纳在更多功能菜单中。审核类插件在执⾏AI Review时⾃动调⽤。交互增强类插件可在Editor插件⾯板中启⽤，也可⾃定义图标（5.0.2起⽀持）。
 
 ## 数据说明
 
@@ -34,7 +34,7 @@ Editor会⽤到⼤量的节拍值，⽐如2:1/4,意思是第⼆拍基础上偏�
 }
 ```
 
-下⽂将这个结构成为**beat**
+下⽂将这个结构称为**beat**
 
 ### BPM
 ```lua
@@ -45,7 +45,7 @@ Editor会⽤到⼤量的节拍值，⽐如2:1/4,意思是第⼆拍基础上偏�
 }
 ```
 
-下⽂将这个结构成为**bpm**
+下⽂将这个结构称为**bpm**
 
 ### 效果点
 ```lua
@@ -56,43 +56,32 @@ Editor会⽤到⼤量的节拍值，⽐如2:1/4,意思是第⼆拍基础上偏�
 }
 ```
 
-下⽂将这个结构成为**effect**
+下⽂将这个结构称为**effect**
 
 ## 脚本模板
 
 ```lua
-PluginIcon = 'icon.png'  -- 3类插件⽤的图标⽂件，需要放在lua同⽬录下, 5.0.2起⽀持
--- 以下都是必选字段
+PluginIcon = 'icon.png'  -- 交互增强类插件的可选图标，放在Lua脚本同⽬录下；5.0.2起⽀持
 PluginName = '插件名称' -- ⽤于显⽰的插件名称
 PluginMode = 0 -- 适⽤的游玩模式，参⻅【各类枚举值-Mode】
-PluginType = 0 -- 插件类型，参⻅【插件分类】
-PluginRequire = '5.0.1' -- 插件需要的客⼾端最低版本
+PluginType = 0 -- 插件类型：0触发，1审核，2交互增强
+PluginRequire = '5.0.1' -- 插件需要的客⼾端最低版本，格式为主版本.次版本.修订版本
 
--- 1&2类插件只实现这个接⼝
+-- 触发类和审核类插件需要实现Run
 function Run()
 
 end
 
--- 3类插件实现以下两组接⼝⼆选⼀，或者全部
--- 第⼀组，通过点击触发
+-- 交互增强类插件至少实现OnClick，或完整实现三个拖拽回调；也可两者都实现
 function OnClick()
 
 end
 
--- 第⼆组，通过拖动触发
--- 拖动开始
 function OnDragStart()
-
 end
-
--- 拖动中
 function OnDragMove()
-
 end
-
--- 拖动结束
 function OnDragEnd()
-
 end
 
 -- 6.0.42起支持
@@ -107,11 +96,27 @@ end
 function OnDeactive()
 end
 
+-- 6.7.12版本已支持：按顺序返回交互工具；没有更多工具时返回nil
+function GetToolGroup(order)
+    if order ~= 0 then return nil end
+    return {index=0, icon='tool.png', name='工具'}
+end
+
+-- 6.7.12版本已支持：切换工具时触发；取消选择时index为-1
+function OnChangeTool(index)
+end
+
+-- 可选，脚本加载时调用
+function Init()
+end
+
 -- 6.6.43起支持，网络请求结果回调。请求完成（成功或失败）后触发
 -- 可选，如果不声明该函数，将不会收到网络回包
 function OnResponse(tag, content)
 end
 ```
+
+`GetToolGroup(order)`和`OnChangeTool(index)`在6.7.12版本已支持。Editor按0到9的顺序请求工具，并在首次收到`nil`时停止。返回值可包含`index`、`icon`和`name`。图标路径相对于插件脚本⽂件。`OnChangeTool(index)`接收当前工具的`index`。取消选择时收到`-1`。`OnKey(key, down)`中的`key`是Unity按键码整数，按下时`down`为`true`，松开时为`false`。`OnActive()`和`OnDeactive()`分别在交互插件启用和停用时调用。
 
 ## 接⼝⽂档
 
@@ -123,26 +128,26 @@ end
 
 | lua函数名                     | 定义                                       | 备注                              |
 |------------------------------|-------------------------------------------|----------------------------------|
-| GetSelectNotes():array       | 获取当前选中的note集合                           |                                  |
+| GetSelectNotes():array       | 获取当前选中的NoteID数组                        | 使用`.Length`获取数组长度。没有选中Note时返回nil |
 | GetNoteCount():int           | 当前Note总数                                 |                                  |
 | GetCurrentTime():number      | 获取当前时刻的毫秒值                               |                                  |
 | GetCurrentBeat():beat        | 获取当前时刻的节拍值                               |                                  |
 | GetCurrentDivide():int       | 获取当前的节拍分度                                | 返回分⺟值，1/4返回4                    |
-| GetNoteAt(int):id            | 获取按序号在第int位的noteid                        | 找不到note时返回-1                    |
-| GetNoteTime(id,head):number  | 获取Note头部/尾部时间毫秒值                          | 找不到note时返回-1<br>head:bool,返回头部或尾部的值 |
-| GetNoteBeat(id,head):beat    | 获取Note头部/尾部时间节拍值                          | 找不到note时返回全-1<br>head:bool,返回头部或尾部的值 |
+| GetNoteAt(index):id          | 获取按序号在第index位的NoteID                       | `index`从0开始。超出范围时返回-1      |
+| GetNoteTime(id,head):number  | 获取Note头部/尾部时间毫秒值                          | `head`为true取头部，false取尾部。Note不存在或没有尾部时返回-1 |
+| GetNoteBeat(id,head):beat    | 获取Note头部/尾部时间节拍值                          | `head`为true取头部，false取尾部。Note不存在或没有尾部时返回全-1 |
 | GetNoteX(id):int             | 获取Note的横向单位坐标，轨道等，从0开始                    | 找不到note时返回-1                    |
-| GetNoteType(id):int          | 获取Note类型                                 | 找不到note时返回-1                    |
+| GetNoteType(id):int          | 获取Note类型                                 | 找不到Note时返回-1。Hold和Rain返回值参⻅[已知问题](#已知问题) |
 | GetNoteFlag(id):int          | 获取Note的箭头⽅向，箭头类型，参⻅【各<br>类枚举值-NoteFlag】   | 找不到note时返回-1                    |
 | GetNoteWidth(id):int         | 获取Note宽度                                 | 找不到note时返回-1                    |
-| GetNoteSlideBodyCount(id):int | 获得Slide类型Note的⾝体⽚段个数                      | 找不到note时返回-1                    |
-| GetNoteSlideBodyBeat(id,int):beat | 获得Slide类型Note的⾝体部分指定⽚段的相<br>对头部的节拍偏移值     | 找不到note,或序号超出范围时返回-1         |
-| GetNoteSlideBodyX(id,int):int | 获得Slide类型Note的⾝体部分指定⽚段的相<br>对头部的X偏移值     | 找不到note,或序号超出范围<br>时返回-1        |
+| GetNoteSlideBodyCount(id):int | 获取Slide或Live Slide的身体片段数 | Note不存在或不是分段Note时返回-1。身体片段数为0时返回0 |
+| GetNoteSlideBodyBeat(id,index):beat | 获取身体片段相对头部的节拍偏移值 | 对Slide或Live Slide，有效序号从0到片段数减1。Note不存在、没有身体片段或序号不小于片段数时返回全-1。负序号行为参⻅[已知问题](#已知问题) |
+| GetNoteSlideBodyX(id,index):int | 获取身体片段相对头部的X偏移值 | 对Slide或Live Slide，有效序号从0到片段数减1。Note不存在、没有身体片段或序号不小于片段数时返回-1。负序号行为参⻅[已知问题](#已知问题) |
 | **6.0.72** GetNoteGroup(id):int | 获取Note的分组编号   | |
-| GetClickX():int              | 获得点击处的横向单位坐标                             | 点到轨道左侧返回-1<br>点到轨道右侧返回轨道数+1<br>⽐如在4K编辑下，返回5 |
-| GetClickBeat():beat          | 获得点击处的节拍值,对⻬到当前分度                        |                                  |
-| **6.0.0** GetClickBeatFree():beat | 获得点击处的节拍值,对⻬到1/32分度                      | 6.0.0                            |
-| **6.0.0** ChartInfo(key):string        | 获取谱⾯信息                                   | 参数不区分⼤⼩写<br>- version:string<br>- creator:string<br>- title:string<br>- artist:string<br>- bpm:string(number)<br>- level:string(number)<br>- key:string(number)，轨道数 |
+| GetClickX():int              | 获得当前点击或拖拽位置的横向单位坐标                    | 仅供交互增强类插件使用。轨道模式下点到左侧返回-1，右侧返回轨道数+1，如4K返回5 |
+| GetClickBeat():beat          | 获得当前点击或拖拽位置的节拍值，对齐到当前分度             | 仅供交互增强类插件使用。Pad模式的行为参⻅[已知问题](#已知问题) |
+| **6.0.0** GetClickBeatFree():beat | 获得当前点击或拖拽位置的节拍值，对齐到1/32分度          | 仅供交互增强类插件使用。Pad模式的行为参⻅[已知问题](#已知问题) |
+| **6.0.0** ChartInfo(key):string | 获取谱面信息                                  | 参数不区分大小写。键包括`version`、`creator`、`title`、`artist`、`bpm`、`level`、`key`（轨道数）、`note`、`hp`、`cs`、`ar`、`od`、`sm`、`tick`、`cid`和`sid` |
 | **6.5.12** GetSystemTime():int | 获得系统Unix时间值  | |
 ### 审核接⼝
 
@@ -150,31 +155,30 @@ end
 
 | lua函数名               | 定义                  | 备注             |
 |----------------------|---------------------|----------------|
-| SetResult(bool,string) | 设置最终结果通过，或失败。      | 设置失败是显⽰的失败原因   |
+| Review:SetResult(bool,string) | 设置审核结果为通过或失败 | 第一个参数为false时传入失败原因 |
 
 ### 操作接⼝
 
 > 使⽤**Editor:**访问
 
-以下接⼝都默认⽀持撤销，⽆需额外实现。
-
-但由于接⼝⽀持的能⼒被分拆的⾮常原⼦化，⽽Editor默认的撤销步数有限，所以建议按需使⽤操作组合，将多个操作聚合在⼀起执⾏。
+以下编辑接口默认支持撤销。使用`StartBatch()`和`FinishBatch()`可以将多个操作合并为一次撤销。每次开始组合后都应调用`FinishBatch()`结束。
 
 | lua函数名                      | 定义                               | 备注                          |
 |-----------------------------|------------------------------------|------------------------------|
 | StartBatch()                | 开始⼀个操作组合，整个组合可以⼀起撤销               |                              |
-| FinishBatch()               | 关闭⽬前打开的操作组合，并⽴刻执⾏                  |                              |
+| FinishBatch()               | 关闭⽬前打开的操作组合，并⽴刻执⾏                  | 每个组合调用一次              |
 | DeleteNote(id)              | 删除指定note                          |                              |
-| AddNote(type):id            | 创建⼀个指定类型的空note                     | note创建后，type不可改<br>type:int,Note类型 |
-| SetNoteBeat(id,beat,bool)   | 设置note的头部、尾部节拍值                    | 不⽀持设置毫秒值                    |
+| AddNote(type):id            | 创建指定类型的空Note                         | 仅支持下方列出的类型与模式组合，参⻅【各类枚举值-Note类型】 |
+| SetNoteBeat(id,beat,head)   | 设置Note的头部或尾部节拍值                    | `head`为true设置头部、false设置尾部。不⽀持设置毫秒值 |
 | SetNoteX(id,int)            | 设置note的横向单位坐标                      |                              |
 | SetNoteFlag(id,int)         | 设置箭头⽅向，箭头类型                        |                              |
 | SetNoteWidth(id,int)        | 设置note宽度                           |                              |
-| AddNoteSlideBody(id,beat)   | 向Slide类型Note⾝体部分尾部追加⼀个⽚<br>段，三个int为相对头部的节拍值 |                              |
-| SetNoteSlideBodyX(id,int,int) | 设置Slide类型Note⾝体指定⽚段的X偏移            |                              |
-| DeleteNoteSlideBody(id)     | 清空Slide类Note的⾝体数据                  |                              |
+| AddNoteSlideBody(id,beat)   | 向Slide或Live Slide身体尾部追加片段，beat为相对头部的节拍值 |                              |
+| SetNoteSlideBodyX(id,index,x) | 设置身体片段相对头部的X偏移                    | 用于Slide或Live Slide。`index`从0开始 |
+| DeleteNoteSlideBody(id)     | 清空Slide或Live Slide的身体数据                |                              |
+| DeleteNoteSlideBody(id,index) | 删除从指定片段开始及其后的所有身体片段          | 用于Slide或Live Slide。`index`从0开始 |
 | **6.0.0** SetNoteGroup(id,int)   | 设置Note的分组编号                        |                              |
-| **6.0.72** SelectNote(id)  | 选中note | |
+| **6.0.72** SelectNote(id)  | 选中Note | 仅供交互增强类插件使用 |
 
 ### 时间点接口
 
@@ -182,14 +186,14 @@ end
 
 | lua函数名                      | 定义                               | 备注                          |
 |-----------------------------|------------------------------------|------------------------------|
-| **6.0.62** AddTime(beat, val) | 添加BPM时间点 | |
+| **6.0.62** AddTime(beat, bpm, delay) | 添加或替换指定节拍处的BPM时间点 | `bpm`和`delay`为数值 |
 | **6.0.62** DeleteTime(beat) | 删除指定位置的时间点 | |
-| **6.0.62** AddEffect(beat, type, val) | 添加效果点<br>- type: string，取值sv，hs或jump | |
+| **6.0.62** AddEffect(beat, type, value) | 添加或替换效果点<br>- `type`为`sv`、`hs`或`jump` | |
 | **6.0.62** DeleteEffect(beat, type) | 删除指定位置和类型的效果点 | |
 | **6.0.72** GetTimeCount():int | 获取当前BPM时间点数量 | |
 | **6.0.72** GetEffectCount():int | 获取当前效果点数量 | | 
-| **6.0.72** GetTimeAt(int):bpm | 获取按序号在第int位的BPM信息 | |
-| **6.0.72** GetEffectAt(int):effect | 获取按序号在第int位的效果点信息 | |
+| **6.0.72** GetTimeAt(index):bpm | 获取按序号在第index位的BPM信息 | `index`从0开始。超出范围时返回nil |
+| **6.0.72** GetEffectAt(index):effect | 获取按序号在第index位的效果点信息 | `index`从0开始。超出范围时返回nil |
 
 ### 图形接⼝
 
@@ -197,12 +201,12 @@ end
 
 | lua函数名                       | 定义                              | 备注                           |
 |------------------------------|----------------------------------|------------------------------|
-| **6.0.0** AddSprite(name,file,parent):mod | 向编辑区添加⾃定义图像，返回Editor定制Module<br>对象。参见后文定制Module一节说明。   | - name：string,要添加的图像名，必填<br>- file：string,要添加的图像⽂件名，必填<br>- parent：string,可以指定添加的⽗级，可选 |
-| **6.0.0** AddText(name,content):mod | 向编辑区添加⾃定义⽂本，<br>返回Editor定制Module<br>对象。参见后文定制Module一节说明。  |                              |
+| **6.0.0** AddSprite(name,file):mod | 向编辑区添加⾃定义图像，返回Editor定制Module对象。参见后文定制Module一节说明。| `name`为对象名。`file`为相对于插件脚本文件的图像路径 |
+| **6.0.0** AddText(name,content):mod | 向编辑区添加⾃定义⽂本，<br>返回Editor定制Module<br>对象。参见后文定制Module一节说明。 |                              |
 | **6.0.0** RemoveModule(name)      | 删除⼀个⾃定义对象                       |                              |
-| **6.0.42** AddSpriteUndo(name,file,parent) | 功能同AddSprite，但支持撤销 | |
+| **6.0.42** AddSpriteUndo(name,file) | 添加图像并支持撤销 | 参数同`AddSprite` |
 | **6.0.42** AddTextUndo(name,content) | 功能同AddText，但支持撤销 | |
-| **6.0.42** RemoveModuleUndo(name)      | 功能同RemoveModule，但支持撤销 | |
+| **6.0.42** RemoveSpriteUndo(name)      | 删除图像并支持撤销 | |
 | **6.0.42** FindModule(name):mod | 根据name查找对象 | | 
 
 ### 辅助接⼝
@@ -219,14 +223,20 @@ end
 | **5.4.32** CallShortcut(int)      | 调⽤内置功能，对应关系⻅枚举定义              |                              |
 | **5.4.72** GetUserInput(default, function) | 获取⼀个⽤⼾输⼊                      | default:string,默认⽂字<br>function:function(string)类型回调 |
 | **6.0.52** GetUserInput(title, default, function) | 获取⼀个⽤⼾输⼊ |  |
-| **6.0.0** ReadFile(name):string   | 读取谱⾯⽬录下指定⽂件                  |                              |
-| **6.0.0** WriteFile(name,string)  | 写⼊内容到⽬录下指定⽂件                 |                              |
-| **6.0.22** ReadData(key, psw):string | 读取一个全局共享数据，不同插件访问相同数据时使用相同psw值 | |
-| **6.0.22** WriteData(key, psw, data) | 写入一个全局共享数据 | |
-| **6.0.42** ReadBytes(name):array   | 读取谱⾯⽬录下指定⽂件的二进制内容                  |                              |
+| GetUserSelect(title,callback) | 显示确认对话框 | `callback(bool)`。确认时为true，取消时为false |
+| GetUserOption(title,opt1,opt2,opt3,opt4,callback) | 显示最多包含4个选项的对话框 | `callback(int)`。选择时返回1到4，取消时返回-1。`opt2`到`opt4`可为空字符串 |
+| **6.0.0** ReadFile(name):string   | 读取文本文件                            | 先读取插件配置目录。未找到时再读取谱面目录 |
+| **6.0.0** WriteFile(name,string)  | 写入文本到谱面目录下的指定文件              |                              |
+| WriteFilePlugin(name,string) | 写入文本到插件配置目录                      |                              |
+| **6.0.22** ReadData(key, psw):string | 读取插件间共享数据。同一组插件使用相同`psw`值 | |
+| **6.0.22** WriteData(key, psw, data) | 写入插件间共享数据 | |
+| **6.0.42** `ReadBytes(name):List<byte>` | 读取谱面目录下指定文件的二进制内容 | 返回.NET字节列表，可通过`Count`和从0开始的序号访问 |
+| ReadFileSelect(prompt,callback) | 提示用户选择文本文件，并将文件内容传给回调 | 选择并读取文件后调用`callback(string)` |
+| ReadBytesSelect(prompt,callback) | 提示用户选择文件，并将文件字节传给回调 | 选择并读取文件后调用`callback(List<byte>)` |
 | **6.4.2** ShowTip(string)   | 在鼠标旁边显示跟随的文本内容 | |
+| SetGridLine(line) | 设置横向网格线数 | 交互增强类插件使用。数值限制在1到100，Pad模式下无效 |
 | **6.6.22** ReadChartCustom(name): string | 获取谱面的自定义数据 | |
-| **6.6.22** WriteChartCustom(name): string | 向谱面写入自定义数据 | |
+| **6.6.22** WriteChartCustom(key,value) | 向谱面写入自定义键值数据 | 无返回值 |
 | **6.6.43** DoRequest(tag, url, method, data) | 发起异步HTTP请求 | - tag: string, 请求标记，会在回调原样返回<br>- url: string, 完整请求地址<br>- method: string, 支持GET/POST（不区分大小写），为空时按GET处理<br>- data: string, 支持 JSON Object 字符串或 query string（如 `a=1&b=2`） |
 
 
@@ -235,20 +245,31 @@ end
 - 成功时，`content` 为服务端返回的原始文本。
 - 失败时，`content` 为JSON字符串：`{"code": <错误码>, "message": "..."}`。
 
+## 已知问题
+
+- `GetNoteType(id)`返回Hold=8、Rain=0。`AddNote(type)`创建类型使用Hold=128、Rain=8。
+- `AddNote(type)`不支持Step、DJ、Taiko模式或Live Flick。仅使用下方枚举列出的类型与模式组合。
+- Pad模式下调用`GetClickBeat()`或`GetClickBeatFree()`会报错，因为Pad网格尚未实现节拍转换。`SetGridLine(line)`在Pad模式下无效果。
+- `GetNoteSlideBodyBeat(id,index)`和`GetNoteSlideBodyX(id,index)`不检查负序号。序号应使用0到片段数减1。
+
 ## 各类枚举值
 
 ### Note类型
 
-- Key/Catch/Pad/Slide/Cube模式普通类型=1
+以下为`AddNote(type)`使用的类型码与支持的模式组合。
+
+- Key/Catch/Pad/Slide/Live/Cube模式普通类型=1
 - Catch模式Rain类型=8
 - Key/Pad/Ring/Cube模式的Hold类型=128
 - Slide/Live/Cube模式的Wipe类型=1024
 - Slide/Live模式的Slide类型=2048
-- Live模式Flick类型=16384
+- Live模式的Flick类型码=16384
 
 ### Mode
 
 - Key=0
+- Step=1
+- DJ=2
 - Catch=3
 - Pad=4
 - Taiko=5
@@ -293,41 +314,114 @@ end
 ### 触发类插件
 
 ```lua
--- 删除选中的notes
+-- 删除选中的Note
 function Run()
     local notes = Editor:GetSelectNotes()
+    if notes == nil then return end
     Editor:StartBatch()
     for i=0,notes.Length-1 do
         Editor:DeleteNote(notes[i])
     end
     Editor:FinishBatch()
 end
+```
 
--- 将选择的note往后移⼀拍
+```lua
+-- 将选中的Note往后移一拍
 function Run()
     local notes = Editor:GetSelectNotes()
+    if notes == nil or notes.Length == 0 then return end
     local nid = notes[0]
-    local beat = Editor:GetNoteBeat(nid)
+    local beat = Editor:GetNoteBeat(nid, true)
     beat.beat = beat.beat + 1
-    Editor:SetNoteBeat(nid, beat)
+    Editor:StartBatch()
+    Editor:SetNoteBeat(nid, beat, true)
+    Editor:FinishBatch()
 end
+```
 
--- 画⼀条由3个⽚段组成的slide
+```lua
+-- 创建一条由3个片段组成的Slide；仅用于Slide模式
 function Run()
     Editor:StartBatch()
     local nid = Editor:AddNote(2048)
-    Editor:SetNoteX(nid, 100)
-    Editor:SetNoteWidth(nid, 100)
+    Editor:SetNoteX(nid, 0)
+    Editor:SetNoteWidth(nid, 1)
     local beat = {beat=2, numor=0, denom=4}
     Editor:SetNoteBeat(nid, beat, true)
     beat.numor = 1
     Editor:AddNoteSlideBody(nid, beat)
-    Editor:SetNoteSlideBodyX(nid, 0, -20)
+    Editor:SetNoteSlideBodyX(nid, 0, -1)
     beat.numor = 2
     Editor:AddNoteSlideBody(nid, beat)
-    Editor:SetNoteSlideBodyX(nid, 1, 20)
+    Editor:SetNoteSlideBodyX(nid, 1, 1)
     beat.numor = 3
     Editor:AddNoteSlideBody(nid, beat)
-    Editor:SetNoteSlideBodyX(nid, 2, -30)
+    Editor:SetNoteSlideBodyX(nid, 2, -1)
+    Editor:FinishBatch()
+end
+```
+
+### 审核类插件
+
+```lua
+PluginName = 'Overmap'
+PluginMode = 0
+PluginType = 1
+PluginRequire = '5.0.1'
+
+function Run()
+    if Editor:GetNoteCount() > 100 then
+        Review:SetResult(false, 'Overmap!')
+    end
+    -- 没有错误时无需设置结果
+end
+```
+
+### 交互增强类插件
+
+```lua
+PluginName = '点击放置Note'
+PluginMode = 0 -- Key模式
+PluginType = 2
+PluginRequire = '5.0.1'
+
+function OnClick()
+    local x = Editor:GetClickX()
+    local tracks = tonumber(Editor:ChartInfo('key'))
+    if x < 0 or x >= tracks then return end
+    local beat = Editor:GetClickBeat()
+    Editor:StartBatch()
+    local nid = Editor:AddNote(1)
+    Editor:SetNoteX(nid, x)
+    Editor:SetNoteBeat(nid, beat, true)
+    Editor:FinishBatch()
+end
+```
+
+```lua
+PluginName = 'Add Pattern'
+PluginMode = 0 -- Key模式
+PluginType = 2
+PluginRequire = '5.0.1'
+
+function OnClick()
+    local x = Editor:GetClickX()
+    local tracks = tonumber(Editor:ChartInfo('key'))
+    if x < 0 or x >= tracks then return end
+    local beat = Editor:GetClickBeat()
+    local div = Editor:GetCurrentDivide()
+    Editor:StartBatch()
+    local nid = Editor:AddNote(1)
+    Editor:SetNoteX(nid, x)
+    Editor:SetNoteBeat(nid, beat, true)
+    for i=x+1,tracks-1 do
+        nid = Editor:AddNote(1)
+        Editor:SetNoteX(nid, i)
+        local delta = {beat=0, numor=1, denom=div}
+        beat = Editor:BeatAdd(beat, delta)
+        Editor:SetNoteBeat(nid, beat, true)
+    end
+    Editor:FinishBatch()
 end
 ```
