@@ -1,13 +1,15 @@
 # Skin Script API Reference
 
+[简体中文](皮肤脚本文档-基础.md)
+
 ## Usage
 
-Since MalodyV 5.3.0, the skin system supports using scripts to achieve the following functions:
+Since Malody V 5.3.0, the skin system supports using scripts to achieve the following functions:
 
 1. Dynamically modify all properties of module (such as dynamically calculating size, position, etc. based on device properties) before playing. Set animations for the module.
 2. Dynamically modify the properties of module at every frame throughout the playing.
 3. Dynamically modify the properties of the module when player hits notes.
-![](../../Resource/skin_flow_en.png)
+![Skin script workflow from initialization through frame updates and hit events](../../Resource/skin_flow_en.png)
 ## Data
 
 ### Module
@@ -20,7 +22,7 @@ In the script, we use a struct list below to describe module animations:
 
 ```lua
 {
-    start = 1000,  -- start time in ms(refer to audio time)
+    start = 1000,  -- start time in ms (play timeline)
     finish = 2000,  -- finish time in ms
     from = 50,  -- property value before animate
     to = 100, -- property value after animated
@@ -72,6 +74,16 @@ end
 -- player press key or touch screen. Remove if empty
 -- Ignored in composer preview
 function OnInput()
+end
+
+-- Called after script variables change
+-- Optional. Available from 6.7.12. Remove if unused
+function OnVarChange()
+end
+
+-- Called when play is retried or its timeline is reset by a seek
+-- Optional. Available from 6.7.12 for retry and seek resets
+function OnRetry()
 end
 
 -- Write custom message into Replay files at the time of playing finished
@@ -170,15 +182,17 @@ The following APIs are supported starting from 5.3.0
 | Function Name             | Definition                                                                                               | Remarks                             |
 | ------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | [+ 6.0.0 +] Load(name): res | Load audio resource within skin folder and get the resource id:res                                       | Audio format supported: mp3,ogg,wav |
+| [+ 6.7.12 +] LoadChart(name): res | Load audio from a chart resource path and get the resource id:res                                                    | See Known issues below. |
 | [+ 6.0.0 +] Play(res, vol)  | Play the audio with the specified resource id, and set the volume<br>---<br>res: resource idvol: volume, [0-100] |                                     |
+| [+ 6.7.12 +] Stop(res)                   | Stop playback of the specified audio resource                                                                  |                                     |
 
 ### Game API
 > Example:  local w = Game:Width()
 
 | Function name                              | Definition                                                                                                                                                                                     | Remarks                                                                                                                         |
 | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| AudioLength(): int                         | Get the total music duration in milliseconds                                                                                                                                                   | Return 60000 in Composer                                                                                                        |
-| Time(): int                                | Gets the current audio time in milliseconds                                                                                                                                                    | Simulation in Composer from 0-60000 ms                                                                                          |
+| AudioLength(): int                         | Get the chart end time in milliseconds                                                                                                                                                        | Return 60000 in Composer                                                                                                        |
+| Time(): int                                | Get the current play timeline (judge time) in milliseconds                                                                                                                                    | Simulation in Composer from 0-60000 ms                                                                                          |
 | HitEvent(): hit                            | Get the currently triggered hit event                                                                                                                                                          | Return null in Composer                                                                                                         |
 | Width():int                                | Game window width, return unit value                                                                                                                                                           |                                                                                                                                 |
 | Height(): int                              | Game window height, return unit value                                                                                                                                                          | At present, it returns 1080 as default                                                                                          |
@@ -189,16 +203,20 @@ The following APIs are supported starting from 5.3.0
 | [+ 5.3.2 +] InputEvent(): input              | Get the currently triggered input event                                                                                                                                                        | Return null in Composer                                                                                                         |
 | [+ 5.3.4 +] [- 5.4.62 -] SceneScale(): float   | Get Scene Scale                                                                                                                                                                                | Same as Scene Scale in play settings                                                                                            |
 | [+ 5.4.0 +] IsVersionGE(int, int, int): bool | Is the current version greater than or equal to the specified version                                                                                                                          |                                                                                                                                 |
-| [+ 5.4.32 +] ChartInfo(string): string       | Get Chart information<br>----<br> Version: string<br> Creator: string<br> Title: string<br> Artist: string<br> Bpm: number<br> Level: number<br> [+ 5.4.52 +] Key: number, key tracks<br> [+ 5.4.52 +] Note: number, note count | Parameters are case insensitiveReturn empty in Composer                                                                         |
+| [+ 5.4.32 +] ChartInfo(string): string       | Get Chart information<br>----<br> Version: string<br> Creator: string<br> Title: string<br> Artist: string<br> Bpm: numeric string<br> Level: numeric string<br> [+ 5.4.52 +] Key: numeric string, track count<br> [+ 5.4.52 +] Note: numeric string, note count | Parameters are case insensitive. Composer uses loaded chart data or preview values. |
 | [+ 5.4.62 +] FieldMeta(string): number       | Get the field setting values (Same as value from composer information)<br>----<br> Angle: Key Track Angle<br> Scale: Scene Scale<br> Judge: Judge Position<br> JudgeY: Taiko Judge Height                       |                                                                                                                                 |
 | [+ 5.4.62 +] SetFieldMeta(string, number)    | Set field setting value                                                                                                                                                                        | If the value is locked from composer information, the call will be invalid                                                      |
 | [+ 6.5.2 +] PlayMeta(string): number          | Get play meta values<br>----<br>Supported meta: speed,mod,judge | |
 | [+ 6.0.0 +] ReadFile(name): string           | Read file from skin or chart folder                                                                                                                                                            | Find file in skin folder first, then chart folder.                                                                              |
 | [+ 6.0.0 +] Language(): int                  | Get current system language                                                                                                                                                                    | See Enums - Language                                                                                                            |
-| [+ 6.0.42 +]ReadBytes(name):array | Read binary content from file in skin or chart folder  | |
+| [+ 6.0.42 +] `ReadBytes(name): List<byte>` | Read binary content from a file in the skin or chart folder | Use `Count` for the length and index from `0`. |
 | [+ 6.6.12 +]CustomInfo():string   | Read custom message written by ReportCustomInfo | | 
 | [+ 6.6.22 +]FileHash(name): string | Get MD5 of the file | |
 | [+ 6.6.22 +]ReadChartCustom(name): string | Get custom value from mc files | |
+| [+ 6.7.12 +] SystemTime(): int | Get milliseconds elapsed since the script was loaded | |
+| Log(string) | Write a message to the client log | |
+| [+ 6.7.12 +] WriteFile(name, content) | Write a text file in the skin folder | In Composer preview, writes to the skin folder. |
+| [+ 6.7.12 +] WriteFileChart(name, content) | Write a text file beside the chart using the chart filename prefix | In Composer preview, writes to the skin folder like WriteFile. |
 
 ## Enums
 
@@ -330,35 +348,39 @@ Right = 3
 
 ```lua
 function Init()
-    local marlo = Module:Find(marlo)
+    local marlo = Module:Find("marlo")
     -- Add animation to module
     local ease = {p1=1,p2=0,p3=1,p4=-0.77}
-    marlo:DoMove({start=1000, finish=2000, from=100, to=200, custom=ease})
+    marlo:DoMove({start=1000, finish=2000, from=100, to=200, custom=ease}, {from=100, to=200})
     marlo:DoAlpha({start=1000, finish=2000, to=100}) -- from is ignored, default to 0
 end
 
 function Update()
-    local time = Game:AudioTime()
-    local marlo = Module:Find(marlo)
-    marlo.Alpha = time / Game:AudioLength()
+    local time = Game:Time()
+    local marlo = Module:Find("marlo")
+    marlo.Alpha = math.min(100, math.max(0, time / Game:AudioLength() * 100))
 end
     
 function OnHit()
     local evt = Game:HitEvent()
     local judge = evt:JudgeResult()
    
-    if (judge == 0) then
-        local judge_text = Module:Find(judge-1)
-        judge_text:Play()
-    elseif (judge == 1) then
-        local judge_text = Module:Find(judge-2)
+    if (judge == 1) then
+        local judge_text = Module:Find("judge-1")
         judge_text:Play()
     elseif (judge == 2) then
-        local judge_text = Module:Find(judge-3)
+        local judge_text = Module:Find("judge-2")
         judge_text:Play()
-    else
-        local judge_text = Module:Find(judge-4)
+    elseif (judge == 3) then
+        local judge_text = Module:Find("judge-3")
+        judge_text:Play()
+    elseif (judge == 4) then
+        local judge_text = Module:Find("judge-4")
         judge_text:Play()
     end
 end
 ```
+
+## Known issues
+
+In the 6.7.32 runtime, `Audio:LoadChart(name)` uses the supplied path directly and does not resolve it against the chart folder. It returns `-1` if the file is missing or cannot be loaded.

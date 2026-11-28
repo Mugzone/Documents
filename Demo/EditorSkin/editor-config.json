@@ -1,0 +1,9 @@
+{
+  "script": "editor/first-rail.elua",
+  "styles": [
+    {
+      "target": "key.note",
+      "image": { "color": "32C7D9" }
+    }
+  ]
+}
